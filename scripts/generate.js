@@ -88,7 +88,6 @@ function sub(file, pairs) {
 }
 
 async function generate(opts = {}) {
-  throw new Error('PRUEBA DE FALLO INTENCIONAL (se revierte enseguida)');
   const env = process.env;
   const outDir = path.resolve(opts.out || 'build/app');
   const templateFile = path.resolve(opts.template || path.join(__dirname, '..', 'template', 'template.enc'));
