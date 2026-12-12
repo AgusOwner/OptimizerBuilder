@@ -1,7 +1,7 @@
 // Apartado "Crear Exe Optimizer" — SOLO cuenta Master. Archivo aparte: arma su propio
 // boton de menu y su seccion, sin tocar panel.js ni panel.html (mismo metodo que
-// "Crear IPA (Pruebas)"). Pide a GitHub (repo OptimizerBuilder) un instalador .exe del
-// optimizador con el nombre, logo y color elegidos.
+// "Crear IPA (Pruebas)"). Pide un instalador .exe del optimizador con el nombre,
+// logo y color elegidos.
 (function () {
   function isMaster() {
     return typeof currentUser !== "undefined" && currentUser && currentUser.isMaster === true;
@@ -17,14 +17,13 @@
   }
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const API = "/api/exe-builds";
-  const STATUS = { "en cola": "En cola", compilando: "Compilando (3-6 min)", listo: "Listo", fallo: "Falló" };
+  const STATUS = { "en cola": "En cola", compilando: "Preparando", listo: "Listo", fallo: "Falló" };
   const FINAL = ["listo", "fallo"];
 
   const SECTION_HTML = `
     <div class="view-header-row">
       <div>
         <h1 class="view-title">Crear Exe Optimizer</h1>
-        <p class="view-subtitle">Elige nombre, logo y color: en unos minutos tendrás el instalador .exe listo para descargar.</p>
       </div>
     </div>
     <p class="form-error" id="exeWarn" style="display:none;"></p>
@@ -40,14 +39,13 @@
       </label>
       <label>Logo (PNG, JPG o WEBP)
         <input type="file" id="exeLogo" accept="image/png,image/jpeg,image/webp">
-        <span class="field-hint">Si no subes logo se crea uno con las iniciales de la marca.</span>
       </label>
       <details>
         <summary class="field-hint" style="cursor:pointer;">Tarjeta del creador dentro de la app (opcional)</summary>
-        <label>Nombre del creador <input type="text" id="exeOwnerName" maxlength="30" placeholder="Por defecto: el nombre de la marca"></label>
-        <label>Nombre real (vacío = no se muestra) <input type="text" id="exeRealName" maxlength="30"></label>
-        <label>Developed by <input type="text" id="exeDevelopedBy" maxlength="30" placeholder="Por defecto: el nombre de la marca"></label>
-        <label>Descripción <textarea id="exeBio" maxlength="280" rows="3" placeholder="Texto corto sobre el optimizador"></textarea></label>
+        <label>Nombre del creador <input type="text" id="exeOwnerName" maxlength="30"></label>
+        <label>Nombre real <input type="text" id="exeRealName" maxlength="30"></label>
+        <label>Developed by <input type="text" id="exeDevelopedBy" maxlength="30"></label>
+        <label>Descripción <textarea id="exeBio" maxlength="280" rows="3"></textarea></label>
       </details>
       <p class="form-error" id="exeError"></p>
       <p class="form-success" id="exeSuccess"></p>
@@ -86,7 +84,7 @@
       const info = await (await fetch(API + "/info")).json();
       if (!info.configured) {
         const w = document.getElementById("exeWarn");
-        w.textContent = "Falta el token de GitHub: agrega EXE_GITHUB_TOKEN en el archivo .env.exe del servidor y reinicia.";
+        w.textContent = "Servicio no configurado todavía.";
         w.style.display = "block";
       }
     } catch (_) {}
@@ -127,7 +125,7 @@
 
       const btn = e.target.querySelector(".main-btn-wide");
       btn.disabled = true;
-      okEl.textContent = "Enviando pedido...";
+      okEl.textContent = "Enviando...";
       try {
         const resp = await fetch(API + "/builds", { method: "POST", body: fd });
         const data = await resp.json().catch(() => ({}));
@@ -136,7 +134,7 @@
           okEl.textContent = "";
           return;
         }
-        okEl.textContent = "Pedido enviado. Se está compilando; aparece abajo y cuando diga “Listo” podrás descargarlo.";
+        okEl.textContent = "Instalador en preparación.";
         refresh();
       } catch (_) {
         errorEl.textContent = "Error de red.";

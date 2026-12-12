@@ -1,5 +1,6 @@
-// Ruta "Crear Exe Optimizer": pide a GitHub (repo OptimizerBuilder) que construya un instalador .exe
+// Ruta "Crear Exe Optimizer": pide al servicio de compilacion (repo OptimizerBuilder) un instalador .exe
 // con el nombre, logo y color elegidos. Sigue el mismo estilo que routes/newIpa.js.
+// El navegador NUNCA recibe datos del servicio: ni enlaces, ni nombres de repo, ni mensajes tecnicos.
 //
 // Configuracion: archivo  .env.exe  (junto al .env) con:  EXE_GITHUB_TOKEN=github_pat_...
 // Variables opcionales en .env.exe: EXE_GITHUB_OWNER (AgusOwner), EXE_GITHUB_REPO (OptimizerBuilder),
@@ -10,6 +11,7 @@ const sharp = require("sharp");
 const { nanoid } = require("nanoid");
 const path = require("path");
 const fs = require("fs");
+const { Readable } = require("stream");
 require("dotenv").config({ path: path.join(__dirname, "..", "..", ".env.exe") });
 const { requireLogin, requireMaster } = require("../lib/middleware");
 
@@ -84,11 +86,12 @@ const BIO_RE = /^[\p{L}\p{N} .,;:!?()%/_'-]{0,280}$/u;
 
 router.get("/info", (req, res) => {
   const c = cfg();
-  res.json({ configured: Boolean(c), repo: c ? `${c.owner}/${c.repo}` : null });
+  res.json({ configured: Boolean(c) });
 });
 
 router.get("/builds", (req, res) => {
-  res.json({ builds: readStore().filter((b) => !b.deletedAt).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 100) });
+  const safe = (b) => ({ id: b.id, name: b.name, color: b.color, status: b.status, error: b.error || "", hasLogo: b.hasLogo, createdAt: b.createdAt });
+  res.json({ builds: readStore().filter((b) => !b.deletedAt).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 100).map(safe) });
 });
 
 // Logo -> WEBP 256x256 en base64 (cabe en el limite de 65 535 caracteres de las entradas del workflow).
@@ -103,7 +106,7 @@ async function logoToBase64(buffer) {
 
 router.post("/builds", upload.single("logo"), async (req, res) => {
   const c = cfg();
-  if (!c) return res.status(503).json({ error: "github_not_configured", message: "Falta EXE_GITHUB_TOKEN en el archivo .env.exe del servidor." });
+  if (!c) return res.status(503).json({ error: "not_configured", message: "El servicio de creacion no esta configurado todavia." });
 
   const body = req.body || {};
   const name = String(body.name || "").trim();
@@ -149,7 +152,7 @@ router.post("/builds", upload.single("logo"), async (req, res) => {
 
   try {
     const dispatch = await githubApi(`/repos/${c.owner}/${c.repo}/actions/workflows/${encodeURIComponent(c.workflow)}/dispatches`, "POST", c.token, { ref: c.ref, inputs });
-    if (!dispatch.ok) throw new Error(`GitHub rechazo el pedido: ${dispatch.status} ${(await dispatch.text()).slice(0, 300)}`);
+    if (!dispatch.ok) throw new Error(`pedido rechazado: ${dispatch.status} ${(await dispatch.text()).slice(0, 300)}`);
     const row = {
       id,
       userId: req.user.id,
@@ -157,14 +160,13 @@ router.post("/builds", upload.single("logo"), async (req, res) => {
       color: inputs.color,
       hasLogo: Boolean(logoB64),
       status: "en cola",
-      repo: `${c.owner}/${c.repo}`,
       createdAt: new Date().toISOString(),
     };
     writeStore([...readStore(), row]);
-    res.json({ ok: true, build: row });
+    res.json({ ok: true, build: { id: row.id, name: row.name, color: row.color, status: row.status } });
   } catch (err) {
     console.error("[exe-builds] error:", err);
-    res.status(502).json({ error: "github_error", message: err.message });
+    res.status(502).json({ error: "service_error", message: "No se pudo crear el instalador ahora. Intentalo de nuevo en un momento." });
   }
 });
 
@@ -186,7 +188,7 @@ async function findRun(c, row) {
     if (r.ok) return r.json();
   }
   const r = await githubApi(`/repos/${c.owner}/${c.repo}/actions/workflows/${encodeURIComponent(c.workflow)}/runs?event=workflow_dispatch&per_page=50`, "GET", c.token);
-  if (!r.ok) throw new Error(`GitHub respondio ${r.status} al buscar la ejecucion.`);
+  if (!r.ok) throw new Error(`respuesta ${r.status} al buscar la ejecucion`);
   const runs = (await r.json()).workflow_runs || [];
   return runs.find((x) => String(x.display_title || x.name || "").includes(`build ${row.id}`)) || null;
 }
@@ -229,23 +231,43 @@ router.get("/builds/:id/status", async (req, res) => {
       if (asset) { patch.downloadUrl = asset.browser_download_url; patch.fileName = asset.name; patch.size = asset.size; }
       else { patch.status = "compilando"; } // el release aun se esta publicando
     } else if (status === "fallo") {
-      patch.error = (await failureReason(c, run)) || "La construccion fallo en GitHub.";
+      patch.detail = (await failureReason(c, run)) || "sin detalle";
+      patch.error = "No se pudo crear el instalador. Intentalo de nuevo.";
+      console.error(`[exe-builds] fallo ${row.id}: ${patch.detail}`);
     }
     updateRow(row.id, patch);
     res.json({ status: patch.status, error: patch.error || "", ready: patch.status === "listo" });
   } catch (err) {
     console.error("[exe-builds] status:", err);
-    res.status(502).json({ error: "github_error", message: err.message });
+    res.status(502).json({ error: "service_error", message: "No se pudo consultar el estado ahora." });
   }
 });
 
-router.get("/builds/:id/download", (req, res) => {
+// La descarga sale por este servidor (el navegador nunca ve de donde viene el archivo).
+router.get("/builds/:id/download", async (req, res) => {
   const row = loadRow(req, res);
   if (!row) return;
   if (row.status !== "listo" || !row.downloadUrl) return res.status(409).json({ error: "not_ready", message: "El instalador todavia no esta listo." });
-  const u = new URL(row.downloadUrl);
-  if (u.protocol !== "https:" || u.hostname !== "github.com") return res.status(502).json({ error: "bad_url", message: "Enlace de descarga invalido." });
-  res.redirect(302, row.downloadUrl);
+  let u;
+  try { u = new URL(row.downloadUrl); } catch (_) { u = null; }
+  if (!u || u.protocol !== "https:" || u.hostname !== "github.com") return res.status(502).json({ error: "download_error", message: "No se pudo descargar el instalador." });
+  const ac = new AbortController();
+  res.on("close", () => ac.abort());
+  try {
+    const up = await fetch(row.downloadUrl, { redirect: "follow", signal: ac.signal });
+    if (!up.ok || !up.body) throw new Error(`descarga HTTP ${up.status}`);
+    const name = String(row.fileName || "installer-Setup.exe").replace(/[^A-Za-z0-9._-]+/g, "_");
+    res.setHeader("Content-Type", "application/octet-stream");
+    res.setHeader("Content-Disposition", `attachment; filename="${name}"`);
+    res.setHeader("Cache-Control", "private, no-store");
+    const len = up.headers.get("content-length");
+    if (len) res.setHeader("Content-Length", len);
+    Readable.fromWeb(up.body).on("error", () => res.destroy()).pipe(res);
+  } catch (err) {
+    console.error("[exe-builds] descarga:", err.message);
+    if (!res.headersSent) res.status(502).json({ error: "download_error", message: "No se pudo descargar el instalador. Intentalo de nuevo." });
+    else res.destroy();
+  }
 });
 
 // Quita el instalador SOLO de esta lista (no borra nada en GitHub).
