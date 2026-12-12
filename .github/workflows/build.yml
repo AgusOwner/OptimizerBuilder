@@ -121,6 +121,26 @@ jobs:
             --notes "Instalador generado desde la web. Pedido $RID" \
             --latest=false
 
+      - name: Probar publicacion (solo si el commit dice [release-test])
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[release-test]')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="build-releasetest-$GITHUB_RUN_ID"
+          EXE=$(ls build/app/dist/*-Setup.exe | head -n 1)
+          gh release create "$TAG" "$EXE" --title "$TAG" --notes "prueba automatica (se borra sola)" --latest=false
+          URL=$(gh release view "$TAG" --json assets --jq '.assets[0].url')
+          NAME=$(gh release view "$TAG" --json assets --jq '.assets[0].name')
+          CODE=$(curl -sIL -o /dev/null -w "%{http_code}" "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$NAME")
+          echo "descarga publica: HTTP $CODE ($NAME)"
+          if [ "$CODE" != "200" ]; then echo "::error title=descarga publica fallo::HTTP $CODE para $NAME"; exit 1; fi
+
+      - name: Borrar release de prueba
+        if: always() && github.event_name == 'push' && contains(github.event.head_commit.message, '[release-test]')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release delete "build-releasetest-$GITHUB_RUN_ID" --yes --cleanup-tag || true
+
       - name: Guardar como artefacto (pruebas por push)
         if: github.event_name == 'push'
         uses: actions/upload-artifact@v4
