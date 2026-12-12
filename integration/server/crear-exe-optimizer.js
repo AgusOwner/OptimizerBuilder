@@ -49,6 +49,12 @@
       </details>
       <details>
         <summary class="field-hint" style="cursor:pointer;">KeyAuth propio (opcional)</summary>
+        <label>Servicio de licencias
+          <select id="exeKaProvider">
+            <option value="keyctl">keyctl.best</option>
+            <option value="keyauth">keyauth.win (experimental)</option>
+          </select>
+        </label>
         <label>Nombre de la aplicación <input type="text" id="exeKaName" maxlength="40"></label>
         <label>Owner ID <input type="text" id="exeKaOwner" maxlength="24" autocomplete="off"></label>
         <label>Versión <input type="text" id="exeKaVersion" maxlength="10" placeholder="1.0"></label>
@@ -133,6 +139,7 @@
       if (ka.some(([, v]) => v)) {
         if (ka.some(([, v]) => !v)) { errorEl.textContent = "KeyAuth: completa nombre, Owner ID y versión (o deja los tres vacíos)."; return; }
         ka.forEach(([k, v]) => fd.append(k, v));
+        fd.append("kaProvider", document.getElementById("exeKaProvider").value);
       }
 
       const btn = e.target.querySelector(".main-btn-wide");

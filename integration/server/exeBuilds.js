@@ -132,7 +132,9 @@ router.post("/builds", upload.single("logo"), async (req, res) => {
     if (!/^[A-Za-z0-9 ._-]{1,40}$/.test(ka[0])) return res.status(400).json({ error: "invalid_keyauth", message: "KeyAuth: nombre de aplicacion invalido." });
     if (!/^[A-Za-z0-9]{6,24}$/.test(ka[1])) return res.status(400).json({ error: "invalid_keyauth", message: "KeyAuth: Owner ID invalido (6 a 24 letras o numeros)." });
     if (!/^\d+(\.\d+){1,2}$/.test(ka[2])) return res.status(400).json({ error: "invalid_keyauth", message: "KeyAuth: version invalida (ej: 1.0)." });
-    optional.keyauth = ka.join(";");
+    const prov = String(body.kaProvider || "keyctl").trim();
+    if (!["keyctl", "keyauth"].includes(prov)) return res.status(400).json({ error: "invalid_keyauth", message: "KeyAuth: servicio invalido." });
+    optional.keyauth = [...ka, prov].join(";");
   }
 
   // Limite por hora (evita gastar builds por error o abuso)

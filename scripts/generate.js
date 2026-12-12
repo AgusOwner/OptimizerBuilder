@@ -112,13 +112,16 @@ async function generate(opts = {}) {
   // 1b) KeyAuth propio (opcional): formato "NombreApp;OwnerID;Version". Sin esto se conserva el de la plantilla.
   const kaRaw = String(opts.keyauth ?? env.IN_KEYAUTH ?? '').trim();
   if (kaRaw) {
-    const [kaName, kaOwner, kaVer] = kaRaw.split(';').map((x) => (x || '').trim());
+    const [kaName, kaOwner, kaVer, kaProv = ''] = kaRaw.split(';').map((x) => (x || '').trim());
+    if (!/^(|keyctl|keyauth)$/.test(kaProv)) throw new Error('KeyAuth: servicio invalido');
     if (!/^[A-Za-z0-9 ._-]{1,40}$/.test(kaName || '')) throw new Error('KeyAuth: nombre de aplicacion invalido');
     if (!/^[A-Za-z0-9]{6,24}$/.test(kaOwner || '')) throw new Error('KeyAuth: Owner ID invalido');
     if (!/^\d+(\.\d+){1,2}$/.test(kaVer || '')) throw new Error('KeyAuth: version invalida');
     const kaFile = path.join(outDir, 'keyauth.json');
     const ka = JSON.parse(fs.readFileSync(kaFile, 'utf8'));
     ka.name = kaName; ka.ownerid = kaOwner; ka.version = kaVer;
+    // "keyauth" = keyauth.win (experimental); por defecto se queda la API de keyctl.best de la plantilla
+    if (kaProv === 'keyauth') ka.api = 'https://keyauth.win/api/1.1/';
     fs.writeFileSync(kaFile, JSON.stringify(ka, null, 2));
     console.log('KeyAuth propio aplicado');
   }
