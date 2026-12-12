@@ -126,6 +126,15 @@ router.post("/builds", upload.single("logo"), async (req, res) => {
     }
   }
 
+  // KeyAuth propio (opcional): si se manda, los tres datos son obligatorios
+  const ka = [String(body.kaName || "").trim(), String(body.kaOwnerId || "").trim(), String(body.kaVersion || "").trim()];
+  if (ka.some(Boolean)) {
+    if (!/^[A-Za-z0-9 ._-]{1,40}$/.test(ka[0])) return res.status(400).json({ error: "invalid_keyauth", message: "KeyAuth: nombre de aplicacion invalido." });
+    if (!/^[A-Za-z0-9]{6,24}$/.test(ka[1])) return res.status(400).json({ error: "invalid_keyauth", message: "KeyAuth: Owner ID invalido (6 a 24 letras o numeros)." });
+    if (!/^\d+(\.\d+){1,2}$/.test(ka[2])) return res.status(400).json({ error: "invalid_keyauth", message: "KeyAuth: version invalida (ej: 1.0)." });
+    optional.keyauth = ka.join(";");
+  }
+
   // Limite por hora (evita gastar builds por error o abuso)
   const hourAgo = Date.now() - 3600 * 1000;
   const recent = readStore().filter((r) => r.userId === req.user.id && new Date(r.createdAt).getTime() > hourAgo).length;

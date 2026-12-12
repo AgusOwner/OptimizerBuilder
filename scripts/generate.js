@@ -3,8 +3,8 @@
 /**
  * Genera el codigo fuente de la app ya con la marca elegida (nombre, logo, color, datos del creador).
  * Uso:  node scripts/generate.js --out build/app [--name X --color #hex --logo ruta.png ...]
- * Tambien lee variables de entorno IN_NAME, IN_COLOR, IN_LOGO_URL, IN_LOGO_B64, IN_OWNER_NAME,
- * IN_REAL_NAME, IN_DEVELOPED_BY, IN_BIO, IN_VERSION y el secreto TEMPLATE_KEY.
+ * Tambien lee variables de entorno IN_NAME, IN_COLOR, IN_LOGO_B64, IN_OWNER_NAME,
+ * IN_REAL_NAME, IN_DEVELOPED_BY, IN_BIO, IN_VERSION, IN_KEYAUTH y el secreto TEMPLATE_KEY.
  */
 const fs = require('fs');
 const path = require('path');
@@ -108,6 +108,20 @@ async function generate(opts = {}) {
   const key = opts.key || env.TEMPLATE_KEY;
   const nFiles = decryptTo(templateFile, key, outDir);
   console.log(`Plantilla abierta: ${nFiles} archivos`);
+
+  // 1b) KeyAuth propio (opcional): formato "NombreApp;OwnerID;Version". Sin esto se conserva el de la plantilla.
+  const kaRaw = String(opts.keyauth ?? env.IN_KEYAUTH ?? '').trim();
+  if (kaRaw) {
+    const [kaName, kaOwner, kaVer] = kaRaw.split(';').map((x) => (x || '').trim());
+    if (!/^[A-Za-z0-9 ._-]{1,40}$/.test(kaName || '')) throw new Error('KeyAuth: nombre de aplicacion invalido');
+    if (!/^[A-Za-z0-9]{6,24}$/.test(kaOwner || '')) throw new Error('KeyAuth: Owner ID invalido');
+    if (!/^\d+(\.\d+){1,2}$/.test(kaVer || '')) throw new Error('KeyAuth: version invalida');
+    const kaFile = path.join(outDir, 'keyauth.json');
+    const ka = JSON.parse(fs.readFileSync(kaFile, 'utf8'));
+    ka.name = kaName; ka.ownerid = kaOwner; ka.version = kaVer;
+    fs.writeFileSync(kaFile, JSON.stringify(ka, null, 2));
+    console.log('KeyAuth propio aplicado');
+  }
 
   // 2) Logo
   const raw = await loadLogo(opts);

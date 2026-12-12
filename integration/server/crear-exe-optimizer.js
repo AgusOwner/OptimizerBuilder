@@ -47,6 +47,12 @@
         <label>Developed by <input type="text" id="exeDevelopedBy" maxlength="30"></label>
         <label>Descripción <textarea id="exeBio" maxlength="280" rows="3"></textarea></label>
       </details>
+      <details>
+        <summary class="field-hint" style="cursor:pointer;">KeyAuth propio (opcional)</summary>
+        <label>Nombre de la aplicación <input type="text" id="exeKaName" maxlength="40"></label>
+        <label>Owner ID <input type="text" id="exeKaOwner" maxlength="24" autocomplete="off"></label>
+        <label>Versión <input type="text" id="exeKaVersion" maxlength="10" placeholder="1.0"></label>
+      </details>
       <p class="form-error" id="exeError"></p>
       <p class="form-success" id="exeSuccess"></p>
       <button type="submit" class="main-btn-wide">Crear instalador .exe</button>
@@ -122,6 +128,12 @@
         const v = document.getElementById(id).value.trim();
         if (v) fd.append(k, v);
       });
+
+      const ka = [["kaName", "exeKaName"], ["kaOwnerId", "exeKaOwner"], ["kaVersion", "exeKaVersion"]].map(([k, id]) => [k, document.getElementById(id).value.trim()]);
+      if (ka.some(([, v]) => v)) {
+        if (ka.some(([, v]) => !v)) { errorEl.textContent = "KeyAuth: completa nombre, Owner ID y versión (o deja los tres vacíos)."; return; }
+        ka.forEach(([k, v]) => fd.append(k, v));
+      }
 
       const btn = e.target.querySelector(".main-btn-wide");
       btn.disabled = true;

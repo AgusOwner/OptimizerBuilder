@@ -19,12 +19,12 @@ on:
         required: false
         default: "#e5151f"
         type: string
-      logo_url:
-        description: "URL https del logo (PNG/JPG/WEBP/SVG)"
+      keyauth:
+        description: "KeyAuth propio: NombreApp;OwnerID;Version (vacio = el de la plantilla)"
         required: false
         type: string
       logo_b64:
-        description: "Logo en base64 (alternativa a logo_url, max ~45 KB)"
+        description: "Logo en base64 (max ~45 KB)"
         required: false
         type: string
       owner_name:
@@ -75,7 +75,7 @@ jobs:
       # Los datos de la web NUNCA se interpolan en comandos: solo viajan como variables de entorno.
       IN_NAME: ${{ inputs.name }}
       IN_COLOR: ${{ inputs.color }}
-      IN_LOGO_URL: ${{ inputs.logo_url }}
+      IN_KEYAUTH: ${{ inputs.keyauth }}
       IN_LOGO_B64: ${{ inputs.logo_b64 }}
       IN_OWNER_NAME: ${{ inputs.owner_name }}
       IN_REAL_NAME: ${{ inputs.real_name }}
