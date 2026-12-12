@@ -1,0 +1,130 @@
+name: Build branded exe
+
+# Se ejecuta desde la web (workflow_dispatch) o al hacer push a los scripts (prueba con valores por defecto).
+run-name: "build ${{ inputs.request_id || github.sha }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      request_id:
+        description: "ID unico del pedido (lo genera la web)"
+        required: true
+        type: string
+      name:
+        description: "Nombre de la marca"
+        required: true
+        type: string
+      color:
+        description: "Color principal #RRGGBB"
+        required: false
+        default: "#e5151f"
+        type: string
+      logo_url:
+        description: "URL https del logo (PNG/JPG/WEBP/SVG)"
+        required: false
+        type: string
+      logo_b64:
+        description: "Logo en base64 (alternativa a logo_url, max ~45 KB)"
+        required: false
+        type: string
+      owner_name:
+        description: "Nombre en la tarjeta de creador (por defecto = marca)"
+        required: false
+        type: string
+      real_name:
+        description: "Nombre real en la tarjeta (vacio = no se muestra)"
+        required: false
+        type: string
+      developed_by:
+        description: "Campo 'Developed by' (por defecto = marca)"
+        required: false
+        type: string
+      bio:
+        description: "Texto corto de la tarjeta de creador"
+        required: false
+        type: string
+      version:
+        description: "Version x.y.z"
+        required: false
+        default: "1.1.0"
+        type: string
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/build.yml"
+      - "scripts/**"
+      - "template/**"
+      - "package.json"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.event_name == 'push' && 'push' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      RID: ${{ inputs.request_id || format('push-{0}', github.run_id) }}
+      # Los datos de la web NUNCA se interpolan en comandos: solo viajan como variables de entorno.
+      IN_NAME: ${{ inputs.name }}
+      IN_COLOR: ${{ inputs.color }}
+      IN_LOGO_URL: ${{ inputs.logo_url }}
+      IN_LOGO_B64: ${{ inputs.logo_b64 }}
+      IN_OWNER_NAME: ${{ inputs.owner_name }}
+      IN_REAL_NAME: ${{ inputs.real_name }}
+      IN_DEVELOPED_BY: ${{ inputs.developed_by }}
+      IN_BIO: ${{ inputs.bio }}
+      IN_VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validar ID del pedido
+        run: |
+          if ! [[ "$RID" =~ ^[A-Za-z0-9_-]{6,64}$ ]]; then
+            echo "::error title=request_id invalido::Solo letras, numeros, guion y guion bajo (6 a 64 caracteres)"
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Instalar dependencias
+        run: node scripts/run.js "npm install --no-audit --no-fund" "npm install"
+
+      - name: Generar app con la marca
+        env:
+          TEMPLATE_KEY: ${{ secrets.TEMPLATE_KEY }}
+        run: node scripts/run.js "node scripts/generate.js --out build/app" "generar app"
+
+      - name: Construir instalador .exe
+        run: node scripts/run.js "node node_modules/electron-builder/cli.js --win nsis --x64 --projectDir build/app --publish never" "electron-builder"
+
+      - name: Verificar el .exe
+        run: node scripts/run.js "node scripts/check-exe.js build/app/dist" "verificar exe"
+
+      - name: Publicar (pedido de la web)
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          EXE=$(ls build/app/dist/*-Setup.exe | head -n 1)
+          gh release create "build-$RID" "$EXE" \
+            --title "build-$RID" \
+            --notes "Instalador generado desde la web. Pedido $RID" \
+            --latest=false
+
+      - name: Guardar como artefacto (pruebas por push)
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: exe-prueba
+          path: build/app/dist/*-Setup.exe
+          retention-days: 3

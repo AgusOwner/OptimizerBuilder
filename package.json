@@ -1,0 +1,15 @@
+{
+  "name": "optimizer-builder",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Genera instaladores .exe del optimizador con nombre, logo y color personalizados (GitHub Actions).",
+  "scripts": {
+    "test": "node test/run-tests.js"
+  },
+  "dependencies": {
+    "sharp": "^0.34.0"
+  },
+  "devDependencies": {
+    "electron-builder": "^26.0.0"
+  }
+}

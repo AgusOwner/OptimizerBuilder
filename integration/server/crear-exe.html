@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Crear EXE</title>
+  <link rel="stylesheet" href="crear-exe.css">
+</head>
+<body>
+  <main class="wrap">
+    <h1>Crear EXE</h1>
+    <p class="sub">Elige nombre, logo y color. En unos minutos tendr&aacute;s el instalador listo para descargar.</p>
+    <div id="msg" class="msg" hidden></div>
+
+    <form id="form" class="card" autocomplete="off">
+      <label>Nombre de la marca
+        <input id="name" name="name" maxlength="24" required placeholder="MiMarca">
+      </label>
+      <label>Color principal
+        <span class="row"><input id="colorPick" type="color" value="#e5151f"><input id="color" name="color" value="#e5151f" maxlength="7" pattern="#?[0-9a-fA-F]{6}"></span>
+      </label>
+      <label>Logo (PNG, JPG o WEBP)
+        <input id="logo" name="logo" type="file" accept="image/png,image/jpeg,image/webp">
+        <img id="preview" class="preview" alt="" hidden>
+      </label>
+      <details>
+        <summary>Tarjeta del creador (opcional)</summary>
+        <label>Nombre del creador <input name="ownerName" maxlength="30"></label>
+        <label>Nombre real <input name="realName" maxlength="30"></label>
+        <label>Developed by <input name="developedBy" maxlength="30"></label>
+        <label>Descripci&oacute;n <textarea name="bio" maxlength="280" rows="3"></textarea></label>
+      </details>
+      <button id="go" type="submit">Crear instalador</button>
+    </form>
+
+    <h2>Mis instaladores</h2>
+    <div id="list" class="list"></div>
+  </main>
+  <script src="crear-exe.js"></script>
+</body>
+</html>
