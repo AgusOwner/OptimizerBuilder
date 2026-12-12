@@ -28,17 +28,16 @@ TEMPLATE_KEY=<clave> npm test
 
 ## Conectar la web (iosproject)
 
-Archivos en `integration/server/`:
+Ya instalado en el servidor (copias en `integration/server/`):
 
-| Archivo | Destino en el servidor |
+| Archivo | Ubicacion en el servidor |
 |---|---|
 | `exeBuilds.js` | `src/routes/exeBuilds.js` |
-| `crear-exe.html`, `crear-exe.js`, `crear-exe.css` | `public/` |
+| `crear-exe-optimizer.js` | `public/crear-exe-optimizer.js` (apartado "Crear Exe Optimizer" del panel, solo Master) |
+| (3 lineas nuevas) | `src/server.js` (copia previa: `src/server.backup5-20261212.js`) |
 
-1. Crear un token de GitHub **fine-grained** para este repo con permisos *Actions: read/write*, *Contents: read* y *Metadata: read*.
-2. Crear `.env.exe` junto al `.env` con `EXE_GITHUB_TOKEN=github_pat_...` (nunca en el codigo).
-3. En `src/server.js` agregar: `app.use("/api/exe-builds", require("./routes/exeBuilds"));`
-4. Reiniciar. La pagina queda en `/crear-exe.html` (por ahora solo cuenta Master; ver `requireMaster` en la ruta).
+Falta solo el token: crear un token de GitHub **fine-grained** para este repo (*Actions: read/write*, *Contents: read*, *Metadata: read*), pegarlo en `.env.exe` despues de `EXE_GITHUB_TOKEN=` y reiniciar.
+Para deshacer: restaurar `src/server.backup5-20261212.js` como `src/server.js`.
 
 ## Mantenimiento
 

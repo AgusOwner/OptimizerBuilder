@@ -1,0 +1,193 @@
+require("dotenv").config();
+// Token propio de "Crear IPA Nueva" (solo acceso al repo Estudios). Va en un
+// archivo aparte para no tocar el .env principal; si el archivo no existe, no pasa nada.
+require("dotenv").config({ path: require("path").join(__dirname, "..", ".env.newipa") });
+const fs = require("fs");
+const path = require("path");
+const express = require("express");
+const session = require("express-session");
+const helmet = require("helmet");
+const rateLimit = require("express-rate-limit");
+const { FileSessionStore, getSessionSecret } = require("./lib/sessionStore");
+
+const { ensureMasterAccount } = require("./lib/seed");
+const { attachUser } = require("./lib/middleware");
+
+const authRoutes = require("./routes/auth");
+const userRoutes = require("./routes/users");
+const buildRoutes = require("./routes/builds");
+const keyRoutes = require("./routes/keys");
+const projectRoutes = require("./routes/projects");
+const applicationRoutes = require("./routes/applications");
+const iosProjectRoutes = require("./routes/iosProjects");
+const patchRoutes = require("./routes/patches");
+const backupRoutes = require("./routes/backups");
+const testIpaRoutes = require("./routes/testIpa");
+const experimentIpaRoutes = require("./routes/experimentIpa");
+const experimentApkRoutes = require("./routes/experimentApk");
+const newIpaRoutes = require("./routes/newIpa");
+const testPatchIpaRoutes = require("./routes/testPatchIpa");
+// "Crear Exe Optimizer": si este archivo falla al cargar, el resto del panel sigue funcionando.
+let exeBuildRoutes = null;
+try {
+  exeBuildRoutes = require("./routes/exeBuilds");
+} catch (e) {
+  console.log("[aviso] 'Crear Exe Optimizer' no se cargo:", e.message);
+}
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+
+// Si el día de mañana pones esto detrás de un proxy/HTTPS (Nginx, Render,
+// Railway, Cloudflare, etc.), esto hace que las cookies "secure" y la IP
+// real del visitante (para el rate limit) se lean bien.
+app.set("trust proxy", 1);
+app.disable("x-powered-by");
+
+// Cabeceras de seguridad HTTP estándar. Desactivamos la Content-Security-Policy
+// por defecto porque la web carga Font Awesome y Google Fonts desde un CDN
+// externo — con la CSP de helmet activada por defecto, esos recursos quedarían
+// bloqueados. Se puede afinar más adelante si quieres bloquear también eso.
+app.use(helmet({ contentSecurityPolicy: false }));
+
+// Protección contra scripts ajenos inyectados en la página (p. ej. por el proxy
+// del dominio): el navegador SOLO ejecuta los scripts que vienen de este mismo
+// servidor (anti-devtools.js, auth.js, panel.js). Cualquier <script> inline que
+// alguien agregue por el camino queda bloqueado. Los atributos onclick/onerror de
+// nuestro propio HTML siguen permitidos (script-src-attr).
+app.use((req, res, next) => {
+  res.setHeader(
+    "Content-Security-Policy",
+    "script-src 'self'; script-src-attr 'unsafe-inline'; object-src 'none'; base-uri 'self'"
+  );
+  next();
+});
+
+// Compresion gzip de las respuestas (HTML/JS/CSS/JSON): la web carga mas rapido.
+try {
+  app.use(require("compression")());
+} catch (e) {
+  console.log("[aviso] 'compression' no esta instalado; se omite la compresion.");
+}
+
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
+app.use(
+  session({
+    store: new FileSessionStore(),
+    secret: getSessionSecret(),
+    resave: false,
+    saveUninitialized: false,
+    cookie: {
+      httpOnly: true,
+      sameSite: "lax",
+      // "auto": la cookie se marca segura sola cuando la conexión es HTTPS (también
+      // detrás de un proxy), y sigue funcionando en http://localhost sin tocar nada.
+      secure: "auto",
+      maxAge: 1000 * 60 * 60 * 24 * 7, // 7 días
+    },
+  })
+);
+
+app.use(attachUser);
+
+// Límite general para toda la API: evita que alguien bombardee el servidor
+// con miles de peticiones por minuto (abuso/DoS básico). Los límites más
+// estrictos de login/registro están en routes/auth.js.
+app.use(
+  "/api",
+  rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 300,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: "too_many_requests", message: "Demasiadas solicitudes, espera unos minutos e inténtalo de nuevo." },
+  })
+);
+
+app.use("/api/auth", authRoutes);
+app.use("/api/users", userRoutes);
+app.use("/api/builds", buildRoutes);
+app.use("/api/keys", keyRoutes);
+app.use("/api/projects", projectRoutes);
+app.use("/api/applications", applicationRoutes);
+app.use("/api/patches", patchRoutes);
+app.use("/api/ios-projects", iosProjectRoutes);
+app.use("/api/backups", backupRoutes);
+app.use("/api/test-ipa", testIpaRoutes);
+app.use("/api/experiment-ipa", experimentIpaRoutes);
+app.use("/api/experiment-apk", experimentApkRoutes);
+app.use("/api/new-ipa", newIpaRoutes);
+app.use("/api/test-patch-ipa", testPatchIpaRoutes);
+if (exeBuildRoutes) app.use("/api/exe-builds", exeBuildRoutes);
+
+// Panel: se sirve panel.html tal cual, y a la salida se le agregan los scripts de
+// los apartados "Crear IPA Experimento" (experimento.js), "Experimento android"
+// (experimento-android.js), "Crear IPA Nueva" (crear-ipa-nueva.js) y
+// "Crear IPA (Pruebas)" (crear-ipa-pruebas.js); solo hacen algo si la cuenta es
+// Master. Así no hace falta modificar panel.html. Si algo falla al leerlo, se
+// sirve el archivo normal.
+//
+// El número de versión de cada uno se saca de la fecha de modificación del
+// propio archivo: cada vez que se cambia, el navegador baja la versión nueva
+// solo, sin tener que recargar a la fuerza.
+function assetVersion(file, fallback) {
+  try {
+    return String(Math.floor(fs.statSync(path.join(__dirname, "..", "public", file)).mtimeMs));
+  } catch (_) {
+    return fallback;
+  }
+}
+const PANEL_FILE = path.join(__dirname, "..", "public", "panel.html");
+app.get(["/panel", "/panel.html"], (req, res) => {
+  try {
+    let html = fs.readFileSync(PANEL_FILE, "utf8");
+    let tags = "";
+    if (!html.includes("experimento.js")) tags += '    <script src="experimento.js?v=20261127a"></script>\n';
+    if (!html.includes("experimento-android.js")) tags += '    <script src="experimento-android.js?v=20261127a"></script>\n';
+    if (!html.includes("crear-ipa-nueva.js")) tags += `    <script src="crear-ipa-nueva.js?v=${assetVersion("crear-ipa-nueva.js", "20261201b")}"></script>\n`;
+    if (!html.includes("crear-ipa-pruebas.js")) tags += `    <script src="crear-ipa-pruebas.js?v=${assetVersion("crear-ipa-pruebas.js", "20261205a")}"></script>\n`;
+    if (!html.includes("crear-exe-optimizer.js")) tags += `    <script src="crear-exe-optimizer.js?v=${assetVersion("crear-exe-optimizer.js", "20261212a")}"></script>\n`;
+    if (tags) html = html.replace("</body>", tags + "</body>");
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    // El HTML del panel no se guarda en caché, para que siempre apunte a la versión actual.
+    res.setHeader("Cache-Control", "no-cache");
+    return res.send(html);
+  } catch (_) {
+    return res.sendFile(PANEL_FILE);
+  }
+});
+
+// Frontend estático (login + panel ya compilados en /public)
+app.use(express.static(path.join(__dirname, "..", "public")));
+
+app.get("*", (req, res) => {
+  if (req.path.startsWith("/api/")) {
+    return res.status(404).json({ error: "not_found" });
+  }
+  res.sendFile(path.join(__dirname, "..", "public", "index.html"));
+});
+
+// Manejador de errores genérico: si algo revienta (incluyendo un archivo
+// rechazado por multer), nunca se debe filtrar un stack trace al navegador.
+app.use((err, req, res, next) => {
+  console.error("[server] unhandled error:", err);
+  if (res.headersSent) return next(err);
+  res.status(400).json({ error: "request_error", message: err.message || "Ocurrió un error inesperado." });
+});
+
+ensureMasterAccount()
+  .then(() => {
+    const numbered = require("./lib/db").ensurePersonNumbers();
+    if (numbered) console.log(`[cuentas] ${numbered} cuenta(s) numeradas.`);
+    require("./lib/backup").startAutoBackups();
+    require("./lib/expiry").startExpirySweeps();
+    app.listen(PORT, () => {
+      console.log(`Argent web panel corriendo en http://localhost:${PORT}`);
+    });
+  })
+  .catch((err) => {
+    console.error("No se pudo preparar la cuenta maestra:", err);
+    process.exit(1);
+  });

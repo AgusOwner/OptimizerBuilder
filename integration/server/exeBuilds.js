@@ -1,11 +1,7 @@
-// Ruta "Crear EXE": pide a GitHub (repo OptimizerBuilder) que construya un instalador .exe
+// Ruta "Crear Exe Optimizer": pide a GitHub (repo OptimizerBuilder) que construya un instalador .exe
 // con el nombre, logo y color elegidos. Sigue el mismo estilo que routes/newIpa.js.
 //
-// Instalacion (ver README del repo):
-//   1) copiar este archivo a  src/routes/exeBuilds.js
-//   2) crear el archivo  .env.exe  (junto al .env) con:  EXE_GITHUB_TOKEN=github_pat_...
-//   3) en src/server.js agregar:  app.use("/api/exe-builds", require("./routes/exeBuilds"));
-//
+// Configuracion: archivo  .env.exe  (junto al .env) con:  EXE_GITHUB_TOKEN=github_pat_...
 // Variables opcionales en .env.exe: EXE_GITHUB_OWNER (AgusOwner), EXE_GITHUB_REPO (OptimizerBuilder),
 // EXE_GITHUB_REF (main), EXE_GITHUB_WORKFLOW_FILE (build.yml), EXE_MAX_PER_HOUR (10)
 const express = require("express");
