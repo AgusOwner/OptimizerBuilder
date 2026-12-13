@@ -20,7 +20,7 @@ on:
         default: "#e5151f"
         type: string
       keyauth:
-        description: "KeyAuth propio: NombreApp;OwnerID;Version (vacio = el de la plantilla)"
+        description: "Licencias propias: NombreApp;OwnerID;Version[;servicio[;direccion]] (vacio = el de la plantilla)"
         required: false
         type: string
       logo_b64:
