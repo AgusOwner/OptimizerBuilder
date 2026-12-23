@@ -133,13 +133,8 @@ router.post("/builds", upload.single("logo"), async (req, res) => {
     if (!/^[A-Za-z0-9]{6,24}$/.test(ka[1])) return res.status(400).json({ error: "invalid_keyauth", message: "KeyAuth: Owner ID invalido (6 a 24 letras o numeros)." });
     if (!/^\d+(\.\d+){1,2}$/.test(ka[2])) return res.status(400).json({ error: "invalid_keyauth", message: "KeyAuth: version invalida (ej: 1.0)." });
     const prov = String(body.kaProvider || "keyctl").trim();
-    if (!["keyctl", "keyauth", "fastauth", "custom"].includes(prov)) return res.status(400).json({ error: "invalid_keyauth", message: "KeyAuth: servicio invalido." });
-    let kaApi = "";
-    if (prov === "custom") {
-      kaApi = String(body.kaApi || "").trim();
-      if (!/^https:\/\/[A-Za-z0-9.-]+(:\d{2,5})?(\/[A-Za-z0-9._~\/-]*)?$/.test(kaApi)) return res.status(400).json({ error: "invalid_keyauth", message: "KeyAuth: la direccion de la API debe empezar con https:// (ej: https://tudominio.com/api/1.1/)." });
-    }
-    optional.keyauth = [...ka, prov, kaApi].join(";");
+    if (!["keyctl", "keyauth"].includes(prov)) return res.status(400).json({ error: "invalid_keyauth", message: "KeyAuth: servicio invalido." });
+    optional.keyauth = [...ka, prov].join(";");
   }
 
   // Limite por hora (evita gastar builds por error o abuso)

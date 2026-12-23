@@ -53,11 +53,8 @@
           <select id="exeKaProvider">
             <option value="keyctl">keyctl.best</option>
             <option value="keyauth">keyauth.win (experimental)</option>
-            <option value="fastauth">fastauth.site</option>
-            <option value="custom">Otra dirección (API compatible)</option>
           </select>
         </label>
-        <label id="exeKaApiRow" style="display:none;">Dirección de la API <input type="text" id="exeKaApi" maxlength="120" placeholder="https://tudominio.com/api/1.1/"></label>
         <label>Nombre de la aplicación <input type="text" id="exeKaName" maxlength="40"></label>
         <label>Owner ID <input type="text" id="exeKaOwner" maxlength="24" autocomplete="off"></label>
         <label>Versión <input type="text" id="exeKaVersion" maxlength="10" placeholder="1.0"></label>
@@ -114,9 +111,6 @@
       if (/^#?[0-9a-fA-F]{6}$/.test(v)) picker.value = v.startsWith("#") ? v : "#" + v;
     });
 
-    const provSel = document.getElementById("exeKaProvider");
-    provSel.addEventListener("change", () => { document.getElementById("exeKaApiRow").style.display = provSel.value === "custom" ? "" : "none"; });
-
     document.getElementById("exeForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const errorEl = document.getElementById("exeError");
@@ -145,13 +139,7 @@
       if (ka.some(([, v]) => v)) {
         if (ka.some(([, v]) => !v)) { errorEl.textContent = "KeyAuth: completa nombre, Owner ID y versión (o deja los tres vacíos)."; return; }
         ka.forEach(([k, v]) => fd.append(k, v));
-        const prov = document.getElementById("exeKaProvider").value;
-        fd.append("kaProvider", prov);
-        if (prov === "custom") {
-          const apiUrl = document.getElementById("exeKaApi").value.trim();
-          if (!/^https:\/\//.test(apiUrl)) { errorEl.textContent = "La dirección de la API debe empezar con https://"; return; }
-          fd.append("kaApi", apiUrl);
-        }
+        fd.append("kaProvider", document.getElementById("exeKaProvider").value);
       }
 
       const btn = e.target.querySelector(".main-btn-wide");
